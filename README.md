@@ -3,11 +3,32 @@
 Run the same decomposition twice on the same matrix, changing nothing but the random seed.
 Do you get the same answer?
 
+This is for anyone who compresses single cell data with PCA, NMF or LDA and then reads
+biology off the result. If a rerun with a new seed moves cells into different groups, part
+of what you read may be noise.
+
 For three of the five methods tested here the answer is yes, exactly, every time. That turns
 out to say more about scikit-learn's default initialisation than about the algorithms. Force
 a random start and the same algorithm that scored a perfect 1.0000 drops to 0.6288.
 
+There is no live demo. This is an analysis, and every number below regenerates from the
+scripts in about 12 minutes.
+
 ![stability](stability.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[PBMC 3k counts] --> B[filter, normalise, top 1,000 genes]
+    B --> C[5 methods x 20 seeds, rank 10]
+    C --> D[matched cosine, Hungarian pairing]
+    C --> E[k-means k=8, adjusted Rand index]
+    D --> F[results.json and figures]
+    E --> F
+```
+
+Stack is Python with NumPy, SciPy, scikit-learn and matplotlib.
 
 ## Data
 
@@ -138,3 +159,25 @@ both `code_init` and `dict_init` are given, so it silently fell back to the exac
 conditions measured the same thing, reporting 1.0000 for a condition that should have been
 unstable. `src/05_dl_init_fix.py` passes both and asserts the two random starts actually differ
 before fitting. The 0.8344 and 0.6288 figures above come from the corrected run.
+
+## Where this comes from
+
+In summer 2022 I worked in the Biostatistics and Health Data Science Lab at the University of
+Calgary on the stability of these methods, using bootstrap resampling. That work fed an MSc
+thesis in the lab. This repo is a 2026 rebuild of the idea on public data, and it measures a
+different thing, seed changes rather than resampling. The numbers here are from 2026, not 2022.
+
+## How I built it
+
+I built this by directing Claude Code. I chose the question, the data and the two metrics,
+and I kept a number only after I understood why it came out that way.
+
+## What I learned
+
+- A perfect stability score can be a default setting, not a property of the method.
+- Stable factors do not mean stable conclusions. Measure the thing a person will actually read.
+- When a library silently ignores an argument, assert that your setting took effect.
+
+## Status
+
+Finished. No further work planned.
