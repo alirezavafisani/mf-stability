@@ -1,3 +1,4 @@
 data/
 __pycache__/
-partial_results.json
+.pytest_cache/
+run.log

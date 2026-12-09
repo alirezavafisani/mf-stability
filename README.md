@@ -1,183 +1,104 @@
-# Stability of matrix factorization on single cell gene expression
+# Bootstrap stability of matrix factorization
 
-Run the same decomposition twice on the same matrix, changing nothing but the random seed.
-Do you get the same answer?
+If you resample your data and refit, do you get the same factors back? This repo answers that for PCA, NMF, LDA and Dictionary Learning with the bootstrap test I worked on in summer 2022, rerun in 2026 on simulated data and on the public PBMC 3k single cell dataset.
 
-This is for anyone who compresses single cell data with PCA, NMF or LDA and then reads
-biology off the result. If a rerun with a new seed moves cells into different groups, part
-of what you read may be noise.
+![histograms](histograms.png)
 
-For three of the five methods tested here the answer is yes, exactly, every time. That turns
-out to say more about scikit-learn's default initialisation than about the algorithms. Force
-a random start and the same algorithm that scored a perfect 1.0000 drops to 0.6288.
+## The 2022 project
 
-There is no live demo. This is an analysis, and every number below regenerates from the
-scripts in about 12 minutes.
+In summer 2022 (2 May to 22 August) I was a PURE summer research student in the Biostatistics and Health Data Science Lab at the University of Calgary. My supervisor was Dr. Qingrun Zhang, and her MSc student Alexander Liu met me every week and gave me each method as a short written note. The project title was "Stability of matrix factorizations". The lab works on single cell gene expression, where the data is a very sparse matrix, and the question was how much the hidden factors you get from these methods can be trusted.
 
-![stability](stability.png)
+I coded five methods in R and Python (LDA, NMF, PCA, Kernel PCA and Dictionary Learning) and ran the bootstrap stability experiments on simulated data. In the last month I ran NMF, PCA and clustering on the lab's real single cell dataset, a 383 cell by 19,903 gene matrix. I presented the work to the lab group in September 2022. This work fed Alexander Liu's MSc thesis, [Characterization of Stability of Non-Negative Matrix Factorization Models: An Application to Single-Cell Data](https://ucalgary.scholaris.ca/server/api/core/bitstreams/40a52d24-f4a3-451a-858d-065325014dba/content) (August 2023). I am not an author and I am not named in it. The thesis itself studies NMF stability with repeated subsampling in R, which is a different design from the bootstrap below.
 
-## How it works
+## The test
 
-```mermaid
-flowchart LR
-    A[PBMC 3k counts] --> B[filter, normalise, top 1,000 genes]
-    B --> C[5 methods x 20 seeds, rank 10]
-    C --> D[matched cosine, Hungarian pairing]
-    C --> E[k-means k=8, adjusted Rand index]
-    D --> F[results.json and figures]
-    E --> F
-```
+This is the recipe from the 2022 notes.
 
-Stack is Python with NumPy, SciPy, scikit-learn and matplotlib.
+1. Write the data as a matrix A with m rows (variables or genes) and n columns (samples or cells).
+2. Factor it as A ≈ B × C, where B is m × t, C is t × n and t is the number of hidden factors.
+3. Draw n columns from A with replacement. Do this 1000 times.
+4. Refit each resample to get B′ and C′, and score it with M = ‖B − B′‖² + ‖C − C′‖².
+5. Report the mean, the standard deviation and the histogram of the 1000 values of M. A mean near zero with a small spread means the factorization is stable.
 
-## Data
+The simulated data follows the 2022 NMF note. Three hidden variables, V1 ~ U(0,2), V2 ~ U(1,3) and V3 ~ U(1,4), produce six observed rows: V1, V2, 2V2, V3, 0.5V3 and 1.5V3. I used n = 100 samples (as in the 2022 PCA and LDA notes) and t = 3.
 
-10x Genomics PBMC 3k, 2,700 human peripheral blood immune cells by 32,738 genes.
+## What survives from 2022
 
-Preprocessing, in `src/01_prepare_data.py`:
+The 2022 code is gone. One result survives, in an email I sent Alex on 29 August 2022 with two histograms from Python. On a randomly generated matrix, NMF gave a mean M of 8.92 with SD 0.72, and PCA gave a mean of 8.20 with SD 14.60. I wrote that the NMF numbers were "kind of stable" from run to run, while PCA gave "totally different values for mean and SD each time". I did not record which simulated design or which norm those runs used, so they are not comparable with the numbers below.
 
-1. keep cells with at least 200 detected genes, keep genes detected in at least 3 cells, which
-   leaves 2,700 by 13,714
-2. normalise each cell to 10,000 counts, then `log1p`
-3. keep the 1,000 most variable genes
+## What I changed in 2026
 
-The result is 2,700 by 1,000, every entry non-negative, min 0.0 and max 7.47. Non-negativity
-matters because NMF and LDA cannot run without it, and the point of the study is that all five
-methods see the identical matrix.
+Every fit uses the same fixed `random_state`, so the only thing that changes between runs is the resampled data.
 
-## Design
+Two runs can return the same factors in a different order or with flipped signs. The 2022 formula compares them as they come. Here each refit is first paired with the original factors by the Hungarian algorithm on the cosine of the B columns, and signs are flipped to match. The table reports both versions.
 
-Five decompositions at rank 10, twenty random seeds each, 190 run pairs per method.
+M depends on how big B and C are, so it cannot be compared across methods or datasets. The relative M divides it by ‖B‖² + ‖C‖² from the fit on the full data. Use that column to compare methods.
 
-| family | methods |
-|---|---|
-| factors the covariance structure | PCA, KernelPCA |
-| factors the data matrix directly | NMF, DictionaryLearning, LatentDirichletAllocation |
+For C′, the refit's values for each resampled column are compared with the original fit's values for that same column. LDA's B is normalised so each topic sums to one.
 
-## Metrics
+## Results
 
-Two, because they answer different questions.
+Simulated data, 6 × 100, t = 3, 1000 resamples for every method.
 
-**Matched cosine.** Are the ten latent dimensions themselves the same? Two runs return their
-components in arbitrary order and arbitrary sign, so the comparison has to solve the pairing
-first. Build the 10 by 10 matrix of `|cosine|` between every component of run A and every
-component of run B, find the optimal one to one pairing with the Hungarian algorithm
-(`scipy.optimize.linear_sum_assignment`), then average the matched values. 1.0 means the two
-runs found the same subspace.
+| method | mean M | SD of M | mean M without matching | relative M |
+|---|---|---|---|---|
+| LDA | 1.56 | 3.69 | 1.56 | 0.019 |
+| PCA | 9.42 | 8.28 | 9.42 | 0.020 |
+| NMF | 22.4 | 50.2 | 22.4 | 0.055 |
+| Dictionary Learning | 426 | 628 | 2,499 | 0.180 |
 
-**Adjusted Rand index.** Does the choice of seed change what you would conclude? Cluster the
-cells in each run's embedding with k-means at k=8, then measure agreement between the two
-clusterings. ARI corrects for chance, so 0.0 is what you would get from unrelated partitions.
+PBMC 3k, 1,000 genes × 2,700 cells, t = 10.
 
-The second metric is the one that matters. A method can move its factors slightly and still
-reorganise which cells land together, and it is the cell groupings that a biologist would
-actually read off the analysis.
-
-## Result 1, the five methods
-
-| method | matched cosine | worst pair | ARI | worst pair | fit time, 20 runs |
+| method | resamples | mean M | SD of M | mean M without matching | relative M |
 |---|---|---|---|---|---|
-| DictionaryLearning | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 206.4 s |
-| KernelPCA | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 13.6 s |
-| PCA | 0.9993 | 0.9982 | 0.9812 | 0.9585 | 1.7 s |
-| NMF | 0.9610 | 0.9116 | 0.7554 | 0.5563 | 6.9 s |
-| LatentDirichletAllocation | 0.7730 | 0.6628 | 0.5945 | 0.4367 | 295.9 s |
+| PCA | 1000 | 20,504 | 8,261 | 130,634 | 0.048 |
+| NMF | 200 | 1,213 | 856 | 2,276 | 0.103 |
+| LDA | 10 | 231 | 112 | 231 | 0.175 |
+| Dictionary Learning | 10 | 349,536 | 125,748 | 1,027,978 | 0.192 |
 
-LDA is the least reproducible, not NMF. Two LDA runs on identical input agree on cell grouping
-at ARI 0.59 on average and 0.44 in the worst pair, which means a meaningful share of the cells
-change neighbours for no reason other than the seed.
+On PBMC 3k one LDA fit takes about 50 seconds and one Dictionary Learning fit about 100 seconds on my laptop, so 1000 resamples was out of reach. NMF has 200 resamples and LDA and Dictionary Learning have only 10 each. Treat those three rows as rough.
 
-The three perfect scores are not a property of those algorithms. Reading the scikit-learn
-source explains all three:
+## What the numbers say
 
-- **KernelPCA** with `eigen_solver="auto"` picks the dense `eigh` path unless
-  `n_components < 10`, and this study uses exactly 10, so `random_state` is never read.
-- **DictionaryLearning** with `dict_init=None` starts from an exact `linalg.svd` of the data
-  followed by `svd_flip`, so again the seed does nothing.
-- **PCA** lands at 0.9993 rather than 1.0 because `auto` selects randomized SVD here, and that
-  solver does use the seed.
+PCA and LDA were the most stable on simulated data, at a relative M of about 0.02. Dictionary Learning was the least stable on both datasets, at 0.18 and 0.19. On PBMC 3k the order was PCA, then NMF, then LDA and Dictionary Learning, with the last two based on 10 resamples.
 
-## Result 2, where the instability actually lives
+NMF on simulated data has two clusters of results. Most resamples land close to zero (median 0.85 in that group), while 140 of the 1000 land near 145. I checked a handful of the high ones. Both fits rebuild the data almost exactly (relative error about 0.0004), but one of the three factors points in a different direction, at a cosine of about 0.82 with the original. So this data has more than one perfect NMF answer and the bootstrap sometimes finds the other one. Matching cannot fix that because it is a different solution, not a reordering.
 
-Same algorithm, same data, same rank. The only change is the start point.
+Matching matters on real data. For PCA on PBMC 3k, comparing factors as they come gives a mean M of 130,634. After pairing and sign fixing it is 20,504. Most of the raw number comes from components swapping places or flipping sign, which says nothing about the biology.
 
-![initialisation](initialisation.png)
+That may explain the 2022 PCA result. `pca_sign.py` computes PCA by hand from the covariance matrix, the way the 2022 note describes, and scores M = ‖L − L′‖ on the loadings. On the simulated data, with signs left as they come, the mean is 2.068 with SD 0.707. With signs fixed it is 0.148 with SD 0.075. My 2022 code may well have had this problem, but without the code I cannot confirm it.
 
-| condition | matched cosine | ARI |
-|---|---|---|
-| PCA, randomized SVD | 0.9994 | 0.9843 |
-| PCA, exact SVD | 1.0000 | 1.0000 |
-| NMF, random init | 0.9608 | 0.7577 |
-| NMF, NNDSVDa init | 0.9670 | 0.3202 |
-| DictionaryLearning, random init | 0.8344 | 0.6288 |
-| DictionaryLearning, SVD init | 1.0000 | 1.0000 |
+## Limits
 
-DictionaryLearning is the clean case. Nothing about the algorithm changed, and reproducibility
-went from perfect to an ARI of 0.6288, worst pair 0.5019.
-
-NMF runs the other way, and that is the more interesting row. Its data derived start gives
-slightly better agreement in factor space (0.9670 against 0.9608) and much worse agreement
-downstream (0.3202 against 0.7577). `src/05_dl_init_fix.py` measures why. Under NNDSVDa the
-solution is effectively lower rank than it claims: the top component holds 45.7 percent of the
-embedding energy and the bottom four hold under 1 percent each, the last one 0.01 percent.
-Clustering then rests on directions that are close to empty, so a small seed difference moves
-cells across boundaries. Under random init the energy spreads from 17.7 percent down to 3.9
-percent and no component is degenerate.
-
-So factor stability and downstream stability are not the same measurement, and a method can
-improve on one while getting worse on the other.
-
-## What this does not show
-
-- One dataset, one rank, one clustering algorithm at one k. Nothing here establishes that the
-  ordering holds at rank 30, on a different tissue, or under Leiden clustering.
-- Stability is not accuracy. A method that returns the identical wrong answer every time scores
-  1.0000 here.
-- LDA is being applied to log normalised values rather than raw counts, which is not what its
-  generative model assumes. That is the standard practical usage, and it is a caveat, not a bug.
+- The 2022 real data was the lab's 383 cell mouse blood dataset, which is not public here. PBMC 3k is a stand in with a similar shape of problem, not the same data.
+- PBMC 3k uses 1000 resamples only for PCA. NMF uses 200, and LDA and Dictionary Learning use 10.
+- One simulated design, one t for each dataset, and default scikit-learn settings with one fixed seed.
+- M is a distance between factorizations. A method can be stable and still wrong, and a low M says nothing about whether the factors mean anything biologically.
+- LDA here runs on log normalised values, not raw counts as its model assumes.
 
 ## Reproducing
 
 ```
 pip install -r requirements.txt
-python src/01_prepare_data.py     # downloads PBMC 3k and writes data/
-python src/02_stability.py        # five methods, 20 seeds, writes results.json
-python src/03_initialisation.py   # initialisation conditions
-python src/05_dl_init_fix.py      # corrected DictionaryLearning conditions + NMF diagnostic
-python src/04_figure.py           # both figures
+pytest -q             # 4 tests
+python run.py         # downloads PBMC 3k, writes results.json and histograms.png
+python pca_sign.py    # the sign check above
 ```
 
-About 12 minutes end to end. `src/02_stability.py` writes each method's result to
-`partial_results.json` as soon as it finishes and skips completed methods on restart, because
-holding all 100 embeddings at once was enough to get the first version killed for memory.
+`run.py` saves each method as soon as it finishes and skips finished methods on restart. The full run takes a few hours on a laptop, almost all of it LDA and Dictionary Learning on PBMC 3k.
 
-## Note on a bug in an earlier version of this study
+| file | what it does |
+|---|---|
+| `bootstrap.py` | simulated data, the four factorizations, matching, and the bootstrap loop |
+| `pbmc.py` | downloads PBMC 3k and keeps the 1,000 most variable genes after log normalising |
+| `run.py` | runs everything and draws the figure |
+| `pca_sign.py` | hand coded PCA with and without sign fixing |
+| `test_bootstrap.py` | tests |
 
-The first version of `src/03_initialisation.py` tried to give DictionaryLearning a random
-dictionary by passing `dict_init` alone. scikit-learn takes a caller supplied start only when
-both `code_init` and `dict_init` are given, so it silently fell back to the exact SVD and both
-conditions measured the same thing, reporting 1.0000 for a condition that should have been
-unstable. `src/05_dl_init_fix.py` passes both and asserts the two random starts actually differ
-before fitting. The 0.8344 and 0.6288 figures above come from the corrected run.
+## Earlier version
 
-## Where this comes from
-
-In summer 2022 I worked in the Biostatistics and Health Data Science Lab at the University of
-Calgary on the stability of these methods, using bootstrap resampling. That work fed an MSc
-thesis in the lab. This repo is a 2026 rebuild of the idea on public data, and it measures a
-different thing, seed changes rather than resampling. The numbers here are from 2026, not 2022.
+Until December 2026 this repo measured stability under different random seeds on PBMC 3k. That was a different question from the one I worked on in 2022, so I replaced it. The seed study is still in the history at commit `a8af5a4`.
 
 ## How I built it
 
-I built this by directing Claude Code. I chose the question, the data and the two metrics,
-and I kept a number only after I understood why it came out that way.
-
-## What I learned
-
-- A perfect stability score can be a default setting, not a property of the method.
-- Stable factors do not mean stable conclusions. Measure the thing a person will actually read.
-- When a library silently ignores an argument, assert that your setting took effect.
-
-## Status
-
-Finished. No further work planned.
+I wrote the 2022 code myself. I built this 2026 version by directing Claude Code. I checked the 2022 method against my old emails and Alex's notes first, then had it rebuilt to match, and every number here comes from running the code in this repo.
