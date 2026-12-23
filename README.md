@@ -62,7 +62,7 @@ On PBMC 3k one LDA fit takes about 50 seconds and one Dictionary Learning fit ab
 
 PCA and LDA were the most stable on simulated data, at a relative M of about 0.02. Dictionary Learning was the least stable on both datasets, at 0.18 and 0.19. On PBMC 3k the order was PCA, then NMF, then LDA and Dictionary Learning, with the last two based on 10 resamples.
 
-NMF on simulated data has two clusters of results. Most resamples land close to zero (median 0.85 in that group), while 140 of the 1000 land near 145. I checked a handful of the high ones. Both fits rebuild the data almost exactly (relative error about 0.0004), but one of the three factors points in a different direction, at a cosine of about 0.82 with the original. So this data has more than one perfect NMF answer and the bootstrap sometimes finds the other one. Matching cannot fix that because it is a different solution, not a reordering.
+NMF on simulated data has two clusters of results. Most resamples land close to zero (median 0.85 in that group), while 140 of the 1000 land near 145. In the handful of high ones that were checked, both fits rebuild the data almost exactly (relative error about 0.0004), but one of the three factors points in a different direction, at a cosine of about 0.82 with the original. So this data has more than one perfect NMF answer and the bootstrap sometimes finds the other one. Matching cannot fix that because it is a different solution, not a reordering.
 
 Matching matters on real data. For PCA on PBMC 3k, comparing factors as they come gives a mean M of 130,634. After pairing and sign fixing it is 20,504. Most of the raw number comes from components swapping places or flipping sign, which says nothing about the biology.
 
@@ -101,4 +101,4 @@ Until December 2026 this repo measured stability under different random seeds on
 
 ## How I built it
 
-I wrote the 2022 code myself. I built this 2026 version by directing Claude Code. I checked the 2022 method against my old emails and Alex's notes first, then had it rebuilt to match, and every number here comes from running the code in this repo.
+I wrote the 2022 code myself. I built this 2026 version by directing Claude Code. It checked the 2022 method against my old emails and Alex's notes first and then rebuilt it to match. Every number here comes from running the code in this repo.
